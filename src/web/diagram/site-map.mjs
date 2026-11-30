@@ -11,7 +11,7 @@
 // in the band between rows, pass between cards of any rows in between and
 // enter the other card's top. Tracks in a band are ordered so a vertical run
 // never crosses a horizontal run of the same band where an order exists.
-import {C,label,rect,fresh,linkLegend,mediaInfo,rate,physicalPorts} from './scene.mjs';
+import {C,label,rect,fresh,linkLegend,mediaInfo,rate,physicalPorts,LINE_PATTERNS,linePatternDashes} from './scene.mjs';
 import {siteHandoffs} from './core.mjs';
 import {deviceModel,deviceMacs} from '../device-details.mjs';
 import {deviceKindLabel} from '../device-types.mjs';
@@ -30,6 +30,10 @@ const INFRA=new Set(['firewall','router','switch']),EDGE=new Set(['handoff','clo
 const ENDPOINT_PLURAL={server:'servers',hypervisor:'hypervisor hosts','virtual-machine':'virtual machines',hci:'hyperconverged nodes',storage:'storage systems',phone:'phones',workstation:'computers',printer:'printers',camera:'cameras',controller:'controllers',ups:'UPS units','patch-panel':'patch panels',iot:'IoT devices',other:'devices',unknown:'devices'};
 const KIND_COLOR={handoff:'#5D6D7E',cloud:'#5D6D7E',firewall:'#B03A2E',router:'#7D3C98',switch:'#166574',ap:'#1E8449',controller:'#1E8449',server:'#2E4053',hypervisor:'#2E4053',hci:'#2E4053','virtual-machine':'#566573',storage:'#7E5109'};
 const colorOf=kind=>KIND_COLOR[kind]||'#536779';
+// Connection layers drawn with a line pattern (see linePattern).
+const VPN=/\bvpn\b|ipsec|wireguard|\bgre\b|sd-?wan|\btunnel\b/,WIRELESS=/wireless|wi-?fi|\bwlan\b|802\.11|\bmesh\b|\bptp radio/;
+const inferredLink=l=>['inferred','unverified'].includes(String(l.status||'').toLowerCase());
+const value=v=>Array.isArray(v)?v.map(value).join(' '):v==null||typeof v==='object'?'':String(v);
 const text=v=>typeof v==='string'?v.trim():v==null?'':String(v).trim();
 // Wrapped the way the drawing's text layout wraps (it allows 6 units of overhang).
 const wrap=(value,width,size,bold)=>wrapPortText(value,width+6,size,bold);
@@ -242,6 +246,9 @@ export function siteMapPages(project,db){
   const name=[...counts].sort((a,b)=>b[1]-a[1])[0][0];edge.type=types.find(t=>t.name===name);
   edge.editKey=scope+'|line|'+edge.key;const own=edits[edge.editKey]?.weight;edge.ownWeight=Number.isFinite(own)&&own>0&&own<=12000;edge.weight=edge.ownWeight?own:linkWeight(project,edge.type.name);
   edge.caption=edits[scope+'|link|'+edge.key]?.value??caption(edge);
+  edge.pattern=linePattern(edge,types);
+  // Every link the line carries, for the viewer's and editor's connection list.
+  edge.connections=edge.links.map((l,i)=>{const name=id=>text(source.devices.get(id)?.name)||id;return {a:l.a,ap:text(l.ap),an:name(l.a),b:l.b,bp:text(l.bp),bn:name(l.b),type:types[i].name,speed:rate(l.speed)||'',...(inferredLink(l)?{inferred:true}:{})};});
   edge.generated=edge.links.map(l=>[l.a,l.b].map(id=>source.devices.get(id)).find(d=>d?.kind==='handoff'&&!project.devices?.some(x=>x.id===d.id))).find(Boolean)||null;
  }
 
@@ -275,6 +282,15 @@ export function siteMapPages(project,db){
  if(!best){closest.shrinkToFit();best=closest;}
  return done(best);
 
+ // Like a monitoring map: VPN and wireless connections by their type, and
+ // inferred lines (no confirmed or observed link among them) dashed.
+ function linePattern(edge,types){
+  const named=edge.links.map((l,i)=>(types[i].name+' '+value(l.media)).toLowerCase());
+  if(named.every(n=>VPN.test(n)))return 'vpn';
+  if(named.every(n=>WIRELESS.test(n)))return 'wireless';
+  if(edge.links.every(inferredLink))return 'inferred';
+  return '';
+ }
  function caption(edge){
   if(settings.linkLabels==='ports')return edge.links.length===1?[edge.links[0].ap,edge.links[0].bp].map(text).filter(Boolean).join(' – '):edge.links.length+' links';
   const speeds=[...new Set(edge.links.map(l=>rate(l.speed)).filter(Boolean))],lag=edge.links.some(l=>text(l.lag||l.aggregate));
@@ -296,6 +312,19 @@ export function siteMapPages(project,db){
  for(const edge of edges.values())edge.drawn=edge.ownWeight?edge.weight:Math.max(1.5,edge.weight*factor);
  const probe={name:page.name,width:side?keyWidth+72:page.width,editScope:page.editScope,items:[...edges.values()].map(edge=>({type:'path',points:[[0,0],[1,0]],color:edge.type.color,linkType:edge.type.name,weight:edge.drawn,sourceLink:edge.links[0]}))},probes=probe.items.length;
  linkLegend(probe);page.items.push(...probe.items.slice(probes));
+ // Line styles used on this map (inferred, wireless, VPN) under the colors.
+ const patterns=Object.keys(LINE_PATTERNS).filter(p=>[...edges.values()].some(e=>e.pattern===p));
+ if(patterns.length&&Number.isFinite(probe.legendBottom)){
+  const span=probe.width-72,cols=Math.max(1,Math.min(patterns.length,Math.floor(span/240))),y0=probe.legendBottom+6;
+  label(page.items,38,y0,span,15,'LINE STYLES',11,true,C.muted);Object.assign(page.items.at(-1),{editKey:scope+'|legend|patterns|heading',full:true});
+  patterns.forEach((pattern,i)=>{
+   const x=38+(i%cols)*span/cols,y=y0+19+Math.floor(i/cols)*22,weight=2.5,dashes=linePatternDashes(pattern,weight),SAMPLE=30;
+   // The sample is painted as short bars, so every export shows the same pattern.
+   for(let at=0,n=0;at<SAMPLE;n++){const len=dashes[n%dashes.length];if(n%2===0)rect(page.items,x+at,y+6,Math.min(len,SAMPLE-at),weight,C.muted);at+=len;}
+   label(page.items,x+SAMPLE+8,y,span/cols-SAMPLE-16,15,LINE_PATTERNS[pattern],12,false,C.ink);Object.assign(page.items.at(-1),{editKey:scope+'|legend|patterns|'+pattern,full:true});
+  });
+  probe.legendBottom=y0+19+Math.ceil(patterns.length/cols)*22;
+ }
  const top=side?160:(Number.isFinite(probe.legendBottom)?probe.legendBottom:146)+(edges.size?34:24),areaLeft=36+(side?keyWidth+24:0),areaWidth=page.width-36-areaLeft;
  // Card sizes from measured text. A grouped or stacked card draws a second
  // card 5 units behind it.
@@ -435,6 +464,11 @@ export function siteMapPages(project,db){
   children.push({type:'rect',x:0,y:0,w:stacked?w-5:w,h:stacked?h-5:h,fill:C.white,stroke:border,weight:1.2,radius,name:'Card'});
   children.push({type:'rect',x:PAD,y:PAD,w:TILE,h:TILE,fill:colorOf(n.kind),stroke:'none',weight:0,radius:radius*.85,name:deviceKindLabel(n.kind)+' icon'});
   children.push(...glyph(n.kind,PAD,PAD,TILE));
+  // A grouped or stacked card counts its devices on the icon's corner.
+  const count=n.group||n.stack;
+  if(count>1){const size=Math.max(8,9*factor),d=Math.max(size*1.6,size*(.75+.55*String(count).length)),bh=size*1.6,bx=PAD+TILE-d*.6,by=PAD-bh*.4;
+   children.push({type:'rect',x:bx,y:by,w:d,h:bh,fill:C.ink,stroke:C.white,weight:1,radius:bh/2,name:'Device count'});
+   children.push({type:'text',x:bx,y:by+(bh-size*1.2)/2,w:d,h:size*1.2,value:String(count),size,bold:true,color:C.white,align:'center'});}
   const card={type:'device',key:keyOf(n),editKey:keyOf(n),sourceId:n.sourceId??undefined,...(n.sourceId?{}:{memberIds:n.devices.map(d=>d.id)}),siteMapNode:n.id,name:n.name,kind:n.kind,model:'',x:n.x,y:n.y,w,h,asset:null,fallback:false,ports:Object.create(null),
    children:children.map((c,i)=>({...c,x:c.x/w,y:c.y/h,w:c.w/w,h:c.h/h,editSlot:i})),masterKey:''};
   cards.set(n.id,card);items.push(card);
@@ -448,7 +482,7 @@ export function siteMapPages(project,db){
  const attach=(edge,end,[x,y])=>{const card=cards.get((end==='a'?edge.upper:edge.lower).id),port='c:'+edge.key+':'+end;card.ports[port]=[(x-card.x)/card.w,(y-card.y)/card.h];return {device:card.key,port,x,y,weight:edge.drawn};};
  const draw=points=>edge=>{
   const clean=points.filter((p,i)=>!i||p[0]!==points[i-1][0]||p[1]!==points[i-1][1]);
-  paths.push({type:'path',editKey:edge.editKey,from:attach(edge,'a',clean[0]),to:attach(edge,'b',clean.at(-1)),points:clean,color:edge.type.color,name:edge.upper.name+' – '+edge.lower.name,linkType:edge.type.name,sourceLink:edge.links[0],generatedDevice:edge.generated,weight:edge.drawn,siteMapEdge:edge.key,siteMapLinks:edge.links.length,...(leafParent.has(edge.lower.id)?{siteMapLeaf:true}:{})});
+  paths.push({type:'path',editKey:edge.editKey,from:attach(edge,'a',clean[0]),to:attach(edge,'b',clean.at(-1)),points:clean,color:edge.type.color,name:edge.upper.name+' – '+edge.lower.name,linkType:edge.type.name,sourceLink:edge.links[0],generatedDevice:edge.generated,weight:edge.drawn,siteMapEdge:edge.key,siteMapLinks:edge.links.length,siteMapConnections:edge.connections,...(edge.pattern?{linePattern:edge.pattern}:{}),...(leafParent.has(edge.lower.id)?{siteMapLeaf:true}:{})});
  };
  // A caption keeps to its own room: it may shrink a little, or wrap onto two
  // lines where the room allows (left to right); otherwise it is left out.

@@ -27,6 +27,15 @@ try{
  assert.ok(await page.locator('#page-families').textContent().then(t=>/Site map/i.test(t)),'its own page group');
  const grouped=await apCards();assert.equal(grouped,8,'one access point card per access switch');
  await page.screenshot({path:resolve(output,'site-map.png')});
+ // Hovering a grouped access point line lists every connection it carries.
+ const apLine=page.locator('#canvas svg path.diagram-cable[data-drawing-key^="Site Map|line|"][data-link-count]').first();
+ const carried=await apLine.evaluate(n=>JSON.parse(n.getAttribute('data-connections')).length);assert.ok(carried>1);
+ const point=await apLine.evaluate(n=>{const p=n.getPointAtLength(n.getTotalLength()/2),m=n.getScreenCTM();return {x:p.x*m.a+p.y*m.c+m.e,y:p.x*m.b+p.y*m.d+m.f};});
+ await page.mouse.move(point.x,point.y);await page.waitForSelector('#connection-popover:not([hidden])');
+ assert.match(await page.locator('#connection-popover').textContent(),new RegExp('^'+carried+' connections'));
+ await page.screenshot({path:resolve(output,'site-map-connections.png')});
+ await page.mouse.move(5,5);await page.waitForSelector('#connection-popover[hidden]',{state:'attached'});
+ assert.match(await page.locator('#canvas svg g[data-drawing-key^="Site Map|node|group:aps"]').first().textContent(),/\d/,'grouped cards carry a count badge');
  // Options: each access point, left to right, without IP addresses.
  await page.locator('#site-map-options').click();await page.waitForFunction(()=>document.querySelector('#dialog').open);
  assert.equal((await page.locator('#dialog-title').textContent()).trim(),'Site map options');
@@ -48,6 +57,6 @@ try{
  // Each nudge is one Undo step.
  for(let i=0;i<4;i++){await page.keyboard.press('Control+z');await page.waitForTimeout(150);}await page.waitForFunction(x=>Math.abs(document.querySelector('#canvas svg g[data-drawing-key="Site Map|node|device:nas"]').getBoundingClientRect().x-x)<1,before.x);
  assert.deepEqual(errors,[]);
- await writeFile(resolve(output,'result.json'),JSON.stringify({ok:true,checks:['page order and group','options dialog','each access point','left to right','detail toggles','Undo','card nudge with connections']},null,2));
+ await writeFile(resolve(output,'result.json'),JSON.stringify({ok:true,checks:['page order and group','connection popover','count badge','options dialog','each access point','left to right','detail toggles','Undo','card nudge with connections']},null,2));
  console.log('Site map browser checks passed.');
 }finally{await browser.close();}

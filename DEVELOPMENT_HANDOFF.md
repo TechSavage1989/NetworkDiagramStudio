@@ -1,3 +1,15 @@
+# Site map: Auvik-style connection layers, connection popover, count badges
+
+Baseline: published preview.71. The owner asked for the site map to work more like Auvik's network map (screenshot: zoom/search, a legend of wired, wireless, VPN and inferred connections, badges on grouped devices, a popover listing the connections of a hovered line, a details panel).
+
+The interactive viewer already had search, zoom/fit, a details panel, cross-page links and path to the edge, so this change adds what the data model supports:
+- **Line styles** (site-map.mjs linePattern): inferred/unverified links dashed, wireless types dotted, VPN types dash-dot, with a LINE STYLES key row for the patterns in use. SVG (stroke-dasharray), vector PDF (setLineDashPattern inside the item's graphics state) and Visio (local LinePattern 2/3/4) all draw them; the package validator passes.
+- **Connections of a line**: each site map line carries every link it represents (data-connections). Hovering shows "N connections" with "port on device — type · speed — port on device" in the editor and the offline viewer; the viewer's line details list them all.
+- **Count badges** on grouped access point and stack cards.
+- Tests: tests/site-map-layers.test.mjs (patterns, mixed links stay solid, SVG/PDF/Visio, connection data, badges, viewer markup) and tests/browser-site-map.mjs (editor popover and badge).
+
+Not in this change: a real wireless/VPN link source (imports never produce one; only typed media does), Auvik's collapsible groups and live status/uptime (no monitoring data is retained).
+
 # Preview.71: signed Windows executable
 
 Baseline: published preview.70. The owner asked for this app to be code signed the same way as their other apps.
