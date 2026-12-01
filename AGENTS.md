@@ -28,6 +28,7 @@ Read this file, the current development handoff, and the shared standards before
 | src/web/port-map-details.mjs | Port map device details (Switchport builder identity fields, model, IP, MAC) opened by double-clicking a port map device. |
 | src/web/diagram/site-map.mjs, src/web/site-map-settings.mjs | Site map page: hardware hierarchy and connections without port detail, and its options (layout.siteMap). |
 | src/web/interactive-html.mjs | Offline read-only HTML viewer: page snapshots, search, details panel, cross-page links, path to the edge. |
+| src/web/connection-popover.mjs | Editor hover list of every connection a site map line carries (fixed overlay, never exported). |
 | src/web/assets/app-icon.svg, desktop/Assets/app.ico | Authored editable vector icon and its multi-size Windows build resource. |
 | desktop | Windows Forms/WebView2 host, release policy, verified download and rollback helper. |
 | desktop/SwitchportReports | Pinned SwitchPort Diagram Builder engine, normalized-inventory bridge, local fonts/catalog, native report export and dependency notices. |
@@ -409,6 +410,8 @@ The SVG adds scene-derived data for the viewer:
 - data-owner on device captions (titleOwner, deviceTextOwner or deviceOwner);
 - data-speed and data-link-count on cables;
 - data-offpage-device and data-offpage-page on off-page tags.
+
+Connection layers (preview.72, Auvik-style): a site map line is dashed when every link it carries is inferred or unverified (status), dotted when every one is wireless and dash-dot when every one is a VPN (type name or media text: wireless, Wi-Fi, WLAN, 802.11, mesh / VPN, IPsec, WireGuard, GRE, SD-WAN, tunnel); a confirmed or observed link keeps the line solid. path.linePattern carries it; linePatternDashes (scene.mjs) sizes the dashes from the painted width for SVG stroke-dasharray and the PDF dash operator, and Visio connectors take a local LinePattern cell (2, 3, 4) instead of the legend-referenced one. A LINE STYLES row under the link colors lists only the patterns in use, drawn as short native bars. Every line carries siteMapConnections (each link's ids, ports, device names, type, speed, inferred), written as data-connections; hovering a line lists them in the editor (#connection-popover, connection-popover.mjs) and in the viewer (#popover), and the viewer's line details list them all. Grouped and stacked cards carry a count badge (rounded rect and text children on the icon corner, at least 8 units).
 
 The interactive HTML export carries each page's display name, stable `key` and SVG, nothing else. The viewer adds:
 - a details panel (#details): device captions, connections with ports, type and speed, the far device, and the pages showing it; cable ends; connection-type lists; off-page continuations;

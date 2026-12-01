@@ -21,6 +21,17 @@ export const round = n => Math.round(n*1e5)/1e5;
 export const cableWeight = defaultLinkWeight;
 // A rect may have rounded corners (radius, in drawing units).
 export function rect(box,x,y,w,h,fill,stroke='none',weight=1,radius=0){box.push({type:'rect',x,y,w,h,fill,stroke,weight,...(radius>0?{radius}:{})});}
+// Line patterns of site map connections: inferred (dashed), wireless (dotted)
+// and VPN (dash-dot). Dash lengths follow the painted width so a thicker line
+// keeps the same look; SVG, PDF and the key share them.
+export const LINE_PATTERNS=Object.freeze({inferred:'Inferred connection',wireless:'Wireless connection',vpn:'VPN connection'});
+export function linePatternDashes(pattern,weight=cableWeight){
+ const w=Math.max(.5,Number(weight)||cableWeight);
+ if(pattern==='inferred')return [1.5*w+2,w+2];
+ if(pattern==='wireless')return [w,w+2.5];
+ if(pattern==='vpn')return [2*w+4,w+1.5,w,w+1.5];
+ return null;
+}
 export const cornerRadius=i=>i.radius>0?Math.min(i.radius,Math.abs(i.w)/2,Math.abs(i.h)/2):0;
 export function label(box,x,y,w,h,value,size=15,bold=false,color=C.ink,align='left'){
   box.push({type:'text',x,y,w,h,value:String(value ?? ''),size,bold,color,align});
@@ -465,7 +476,7 @@ export function svgPage(p){
       return '<g'+(i.angle?' transform="rotate('+round(-i.angle*180/Math.PI)+' '+round(i.x+i.w/2)+' '+round(i.y+i.h/2)+')"':'')+(i.editKey?' data-drawing-key="'+xml(i.editKey)+'"':'')+(i.sourceId?' data-device-id="'+xml(i.sourceId)+'" tabindex="0" role="button" aria-label="Find stencil for '+xml(i.name)+'"':'')+(i.kind&&(i.sourceId||i.memberIds)?' data-device-kind="'+xml(i.kind)+'"':'')+(i.memberIds?.length?' data-device-members="'+xml(i.memberIds.join(' '))+'"':'')+(i.offPageRemote?' data-offpage-device="'+xml(i.offPageRemote)+'" data-offpage-page="'+xml(i.offPageDestination||'')+'"':'')+'><title>'+xml(i.name+(i.fallback&&i.kind!=='plug'?' (schematic)':''))+'</title>'+artwork+'</g>';
     }
     const {path,weight}=geometries.get(i)||svgCableGeometry(i),mask=masks.get(i);
-    return '<path class="diagram-cable"'+(i.sourceLink?' data-from-device="'+xml(i.sourceLink.a)+'" data-from-port="'+xml(i.sourceLink.ap||'')+'" data-to-device="'+xml(i.sourceLink.b)+'" data-to-port="'+xml(i.sourceLink.bp||'')+'"':'')+(i.linkType?' data-link-type="'+xml(i.linkType)+'"':'')+(i.sourceLink?.speed&&rate(i.sourceLink.speed)?' data-speed="'+xml(rate(i.sourceLink.speed))+'"':'')+(i.siteMapLinks>1?' data-link-count="'+i.siteMapLinks+'"':'')+(i.editKey?' data-drawing-key="'+xml(i.editKey)+'"':'')+' d="'+path+'" fill="none" stroke="'+i.color+'" stroke-opacity="'+(i.opacity??1)+'" stroke-width="'+weight+'" stroke-linejoin="round"'+(mask?' mask="url(#'+mask+')"':'')+'><title>'+xml(i.name)+'</title></path>';
+    return '<path class="diagram-cable"'+(i.sourceLink?' data-from-device="'+xml(i.sourceLink.a)+'" data-from-port="'+xml(i.sourceLink.ap||'')+'" data-to-device="'+xml(i.sourceLink.b)+'" data-to-port="'+xml(i.sourceLink.bp||'')+'"':'')+(i.linkType?' data-link-type="'+xml(i.linkType)+'"':'')+(i.sourceLink?.speed&&rate(i.sourceLink.speed)?' data-speed="'+xml(rate(i.sourceLink.speed))+'"':'')+(i.siteMapLinks>1?' data-link-count="'+i.siteMapLinks+'"':'')+(i.siteMapConnections?.length?' data-connections="'+xml(JSON.stringify(i.siteMapConnections))+'"':'')+(linePatternDashes(i.linePattern)?' data-line-pattern="'+xml(i.linePattern)+'"':'')+(i.editKey?' data-drawing-key="'+xml(i.editKey)+'"':'')+' d="'+path+'" fill="none" stroke="'+i.color+'" stroke-opacity="'+(i.opacity??1)+'" stroke-width="'+weight+'" stroke-linejoin="round"'+(linePatternDashes(i.linePattern,weight)?' stroke-dasharray="'+linePatternDashes(i.linePattern,weight).map(round).join(' ')+'"':'')+(mask?' mask="url(#'+mask+')"':'')+'><title>'+xml(i.name)+'</title></path>';
   };
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+(p.originX||0)+' '+(p.originY||0)+' '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="'+xml(p.title)+'" style="font-family:Calibri,Carlito,Arial,sans-serif"><title>'+xml(p.title)+'</title>'+defs+'<rect x="'+(p.originX||0)+'" y="'+(p.originY||0)+'" width="100%" height="100%" fill="#fff"/>'+labelBackingItems(p.items,p.labelBacking).map(draw).join('')+'</svg>';
 }

@@ -62,13 +62,14 @@ import {SITE_MAP_DETAILS,cleanSiteMap,siteMapSettings} from './site-map-settings
 import {coreLinkKey,orderedDevices,moveDevice,moveStep,cleanLayout} from './layout.mjs';
 import {documentPageAnchor,setDocumentPages,OTHER_DEVICES} from './document-pages.mjs';
 import {categories,readSources,ensureEvidence,captureEdits,composeEvidence,reopenEvidence} from './evidence.mjs';
+import {connectionPopover} from './connection-popover.mjs';
 
 // Keep browser navigation/debug actions out of the drawing workspace.
 installFormControls();
 document.addEventListener('contextmenu',handleEditorContextMenu);
 const $=id=>document.getElementById(id);
-const typeHighlights=connectionTypeHighlights($('canvas'));
-const viewport=diagramViewport($('canvas'),{out:$('zoom-out'),inside:$('zoom-in'),fit:$('zoom-fit'),percent:$('zoom-level'),actual:$('zoom-actual'),calibrate:$('screen-calibrate'),actualStatus:$('actual-size-status'),canSelectCable:()=>editDrawing&&drawingReady&&!besidePick&&!inlineSession&&!$('dialog').open,canHighlightCable:()=>drawingReady&&!besidePick&&!inlineSession&&!$('dialog').open,onCableHover:element=>typeHighlights.setCableHover(element),onDevice:id=>{const d=project.devices.find(d=>d.id===id);if(d)task(()=>deviceStencil(d));},onShape:(key,id,e,target)=>{
+const typeHighlights=connectionTypeHighlights($('canvas')),linePopover=connectionPopover($('canvas'));
+const viewport=diagramViewport($('canvas'),{out:$('zoom-out'),inside:$('zoom-in'),fit:$('zoom-fit'),percent:$('zoom-level'),actual:$('zoom-actual'),calibrate:$('screen-calibrate'),actualStatus:$('actual-size-status'),canSelectCable:()=>editDrawing&&drawingReady&&!besidePick&&!inlineSession&&!$('dialog').open,canHighlightCable:()=>drawingReady&&!besidePick&&!inlineSession&&!$('dialog').open,onCableHover:element=>{typeHighlights.setCableHover(element);if(element)linePopover.show(element);else linePopover.hide();},onDevice:id=>{const d=project.devices.find(d=>d.id===id);if(d)task(()=>deviceStencil(d));},onShape:(key,id,e,target)=>{
  if(editDrawing){
   if(snapLabelPick){snapSelectedLabelAtClick(key,e);return true;}
   if(besidePick){pickBesideReference(key);return true;}
@@ -1200,7 +1201,7 @@ function draw(prepared){
   if(svg.localName!=='svg'){canvas.replaceChildren(el('p','Preview could not be rendered.'));}else viewport.show(pages[active].name,document.importNode(svg,true),{...pages[active],actualSizePaper:actualSizePaper(project,pages[active])});}
  else if(!canvas.querySelector('#welcome')){viewport.clear();const welcome=el('div');welcome.id='welcome';welcome.append(el('p','NEW DRAWING','eyebrow'),el('h2','Build a site diagram'),el('p','Import device configurations, Auvik reports or show-command captures, open a saved project, or explore the editable sample.'));const start=el('div','','welcome-actions');welcome.append(start);button(start,'Import files',()=>$('import').click(),'primary');button(start,'Open project',()=>$('open').click());button(start,'Open sample site',sample);canvas.replaceChildren(welcome);}
  for(const id of ['export','export-menu','print','svg'])$(id).disabled=!pages.length||working;
- typeHighlights.show(canvas.querySelector('svg'));
+ typeHighlights.show(canvas.querySelector('svg'));linePopover.hide();
  $('port-map-options').hidden=!pages[active]?.portMap;$('site-map-options').hidden=!pages[active]?.siteMap;syncDrawingSelection();
 }
 function cleanStencil(s){

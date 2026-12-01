@@ -1,5 +1,5 @@
 import {labelBackingItems} from './diagram/label-backings.mjs';
-import {cableWeight,svgPage,textLayout,cornerRadius} from './diagram/scene.mjs';
+import {cableWeight,svgPage,textLayout,cornerRadius,linePatternDashes} from './diagram/scene.mjs';
 
 // All report exports are local. The PDF uses the same vector scene and embedded
 // font as the printable report; PNGs carry explicit 300-dpi resolution metadata.
@@ -149,6 +149,8 @@ export async function exportPdf(pages,{title='Network documentation'}={}){
     const commands=i.commands||i.points?.map(([x,y],n)=>[n?'L':'M',x,y]);
     if(i.type==='path'){
      pdf.setLineJoin('round');pdf.setLineCap('butt');
+     // Site map line patterns (inferred, wireless, VPN); restored with the item's graphics state.
+     const dashes=linePatternDashes(i.linePattern,i.weight||cableWeight);if(dashes)pdf.setLineDashPattern(dashes.map(d=>d*scale),0);
      for(const outline of clips.get(i)||[]){
       // Intersect outside each outline separately. One combined even-odd
       // path would incorrectly restore cable ink where clearances overlap.

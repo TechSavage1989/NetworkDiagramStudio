@@ -118,12 +118,16 @@ function connector(i,id,H,byKey,connects,styleId,sampleId){
     data+=cell(end+'X',inch(a.x),f)+cell(end+'Y',inch(H-a.y),f)+cell(end==='Begin'?'BegTrigger':'EndTrigger',2,'_XFTRIGGER(Sheet.'+target.id+'!EventXFMod)');
     connects.push('<Connect FromSheet="'+id+'" FromCell="'+end+'X" FromPart="'+part+'" ToSheet="'+target.id+'" ToCell="Connections.X'+(ix+1)+'" ToPart="'+(100+ix)+'"/>');
   }
+  const pattern=i.legendEntry?0:{inferred:2,wireless:3,vpn:4}[i.linePattern]||0;
   data+=cell('ObjType',2)+cell('GlueType',2)+cell('ConFixedCode',1)+cell('ShapeRouteStyle',1)+cell('ConLineJumpCode',i.legendEntry?4:0)+cell('ConLineJumpStyle',1)+cell('FillPattern',0);
   if(sampleId){
     const ref='Sheet.'+sampleId+'!';
     data+=cell('LineColor',i.color.toUpperCase(),ref+'LineColor')+cell('LineColorTrans',1-(i.opacity??1),ref+'LineColorTrans')+
-      cell('LineWeight',inch(i.weight),ref+'LineWeight','PT')+cell('LinePattern',1,ref+'LinePattern');
+      cell('LineWeight',inch(i.weight),ref+'LineWeight','PT')+(pattern?'':cell('LinePattern',1,ref+'LinePattern'));
   }
+  // A site map line's own pattern (inferred dash, wireless dot, VPN dash-dot)
+  // overrides its shared style locally, without a legend reference.
+  if(pattern)data+=cell('LinePattern',pattern);
   // The planner's jumps are written into the connector geometry, as Visio
   // saves its own routed connectors, so they show on open. Each jump is an
   // EllipticalArcTo through its apex: a semicircle for one crossing, a flatter
