@@ -1,4 +1,4 @@
-# Site map: Auvik-style connection layers, connection popover, count badges
+# Preview.72: site map connection layers, connection popover, count badges
 
 Baseline: published preview.71. The owner asked for the site map to work more like Auvik's network map (screenshot: zoom/search, a legend of wired, wireless, VPN and inferred connections, badges on grouped devices, a popover listing the connections of a hovered line, a details panel).
 
