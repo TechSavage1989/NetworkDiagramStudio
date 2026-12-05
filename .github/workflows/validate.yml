@@ -9,9 +9,18 @@ concurrency:
   group: validate-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
+  route:
+    # Shared routing: idle SERVER2025 runners first, GitHub-hosted otherwise.
+    uses: TechSavageWorks/.github/.github/workflows/pick-runners.yml@main
+    with:
+      jobs: browser-validation portable
+      hosted-label: windows-2022
+      use-server: ${{ vars.USE_SERVER2025 }}
+    secrets: inherit
   browser-validation:
+    needs: route
     name: Editor browser validation
-    runs-on: ${{ vars.USE_SERVER2025 == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Windows","server2025"]') || 'windows-2022' }}
+    runs-on: ${{ fromJSON(needs.route.outputs.runners)['browser-validation'] }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -105,8 +114,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   portable:
+    needs: route
     name: Windows and browser validation
-    runs-on: ${{ vars.USE_SERVER2025 == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Windows","server2025"]') || 'windows-2022' }}
+    runs-on: ${{ fromJSON(needs.route.outputs.runners).portable }}
     timeout-minutes: 40
     permissions:
       contents: read
