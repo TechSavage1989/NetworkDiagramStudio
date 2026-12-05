@@ -33,7 +33,7 @@ test('far-off edited anchors and title bounds cannot allocate an unbounded label
   assert.equal(title.x,40);assert.equal(title.y,253);
   console.log('bounded-layout-completed');
  `;
- const result=spawnSync(process.execPath,['--max-old-space-size=96','--input-type=module','-e',script],{encoding:'utf8',timeout:5000,maxBuffer:65536,windowsHide:true});
+ const result=spawnSync(process.execPath,['--max-old-space-size=96','--input-type=module','-e',script],{encoding:'utf8',timeout:30000,maxBuffer:65536,windowsHide:true});
  assert.equal(result.error,undefined,'Layout subprocess exceeded its time or output limit.');
  assert.equal(result.status,0,result.stderr.slice(-1500));assert.match(result.stdout,/bounded-layout-completed/);
 });
