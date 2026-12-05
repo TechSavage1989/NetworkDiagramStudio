@@ -11,7 +11,7 @@ concurrency:
 jobs:
   browser-validation:
     name: Editor browser validation
-    runs-on: windows-2022
+    runs-on: ${{ vars.USE_SERVER2025 == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Windows","server2025"]') || 'windows-2022' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -106,7 +106,7 @@ jobs:
           retention-days: 14
   portable:
     name: Windows and browser validation
-    runs-on: windows-2022
+    runs-on: ${{ vars.USE_SERVER2025 == 'true' && (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","Windows","server2025"]') || 'windows-2022' }}
     timeout-minutes: 40
     permissions:
       contents: read
