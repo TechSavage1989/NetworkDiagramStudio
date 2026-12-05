@@ -1,7 +1,7 @@
 {
-  "version": "0.1.0-preview.72",
-  "tag": "v0.1.0-preview.72",
+  "version": "0.1.0-preview.73",
+  "tag": "v0.1.0-preview.73",
   "prerelease": true,
   "revision": 1,
-  "notes": "docs/releases/0.1.0-preview.72.md"
+  "notes": "docs/releases/0.1.0-preview.73.md"
 }

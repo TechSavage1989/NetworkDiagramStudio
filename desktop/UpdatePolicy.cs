@@ -12,7 +12,12 @@ internal sealed record FeedCache(string? ETag, string Body, DateTimeOffset Next,
 
 internal static class Policy
 {
+    // The feed and asset URLs stay on the original owner; GitHub redirects them after the repository moves.
     internal const string Repo = "TechSavage1989/NetworkDiagramStudio";
+    internal const string RepoName = "NetworkDiagramStudio";
+    // Owners this repository is published under: before and after its move to the TechSavageWorks organization.
+    internal static readonly string[] Owners = { "TechSavage1989", "TechSavageWorks" };
+    internal const int MaxFeedRedirects = 2;
     internal const string Asset = "NetworkDiagramStudio.exe";
     internal const long MaxExe = 240L * 1024 * 1024;
     internal static readonly Uri Feed = new($"https://api.github.com/repos/{Repo}/releases?per_page=20");
@@ -32,6 +37,12 @@ internal static class Policy
         if (Parse(tag) == null) throw new InvalidDataException("Invalid release tag.");
         return new Uri($"https://github.com/{Repo}/releases/download/{tag}/{Asset}");
     }
+    // The exact asset URL under each accepted owner (GitHub reports the current owner in browser_download_url).
+    internal static Uri[] AssetUris(string tag)
+    {
+        if (Parse(tag) == null) throw new InvalidDataException("Invalid release tag.");
+        return Owners.Select(owner => new Uri($"https://github.com/{owner}/{RepoName}/releases/download/{tag}/{Asset}")).ToArray();
+    }
     internal static Release? Select(string json, string installed)
     {
         var current = Parse("v" + installed) ?? throw new InvalidDataException("Invalid installed version.");
@@ -50,7 +61,8 @@ internal static class Policy
             var a = assets[0];
             var digest = a.TryGetProperty("digest", out var d) ? d.GetString() : null;
             var size = a.GetProperty("size").GetInt64();
-            if (a.GetProperty("browser_download_url").GetString() != AssetUri(tag).AbsoluteUri ||
+            var download = a.GetProperty("browser_download_url").GetString();
+            if (!AssetUris(tag).Any(u => u.AbsoluteUri == download) ||
                 digest == null || !Regex.IsMatch(digest, "^sha256:[0-9a-f]{64}$") || size <= 0 || size > MaxExe)
                 throw new InvalidDataException("The release contains an invalid Windows asset or lacks its GitHub SHA-256 digest.");
             best = new(tag, digest[7..], size, item.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "");
@@ -71,6 +83,12 @@ internal static class Policy
     }
     internal static bool SafeRedirect(Uri url) => url.Scheme == "https" && url.IsDefaultPort && url.UserInfo == "" &&
         url.Host is "release-assets.githubusercontent.com" or "objects.githubusercontent.com" or "github-releases.githubusercontent.com";
+    // A download redirect may also be GitHub moving the exact same asset to the repository's other accepted owner.
+    internal static bool SafeRedirect(Uri url, string tag) => SafeRedirect(url) || AssetUris(tag).Any(u => u.AbsoluteUri == url.AbsoluteUri);
+    static readonly Regex FeedPath = new(@"^/(?:repos/(?:TechSavage1989|TechSavageWorks)/NetworkDiagramStudio|repositories/[0-9]+)/releases$", RegexOptions.CultureInvariant);
+    // After a repository move the API answers the feed with 301 to /repositories/<id>/...; accept only that or an accepted owner's path.
+    internal static bool SafeFeedRedirect(Uri url) => url.IsAbsoluteUri && url.Scheme == "https" && url.IsDefaultPort && url.UserInfo == "" &&
+        url.Host == "api.github.com" && FeedPath.IsMatch(url.AbsolutePath) && (url.Query == "" || url.Query == Feed.Query) && url.Fragment == "";
     internal static void Verify(string file, Release release)
     {
         using var stream = File.OpenRead(file);
@@ -129,9 +147,7 @@ internal sealed class Updater : IDisposable
         {
             httpStatus="Waiting for release server";
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-            using var req = new HttpRequestMessage(HttpMethod.Get, Policy.Feed);
-            if (cache.Body.Length > 0 && System.Net.Http.Headers.EntityTagHeaderValue.TryParse(cache.ETag, out var etag)) req.Headers.IfNoneMatch.Add(etag);
-            using var response = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+            using var response = await SendFeed(deadline.Token);
             httpStatus=((int)response.StatusCode)+" "+response.StatusCode;
             var next = DateTimeOffset.MinValue;
             if (response.Headers.RetryAfter is { } retry) next = retry.Date ?? now + (retry.Delta ?? TimeSpan.FromMinutes(5));
@@ -163,6 +179,26 @@ internal sealed class Updater : IDisposable
         }
         finally { Volatile.Write(ref active, 0); }
     }
+    // Redirects are not followed automatically; follow at most MaxFeedRedirects validated API redirects (repository move).
+    async Task<HttpResponseMessage> SendFeed(CancellationToken token)
+    {
+        Uri url = Policy.Feed;
+        for (int hop = 0; ; hop++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            if (cache.Body.Length > 0 && System.Net.Http.Headers.EntityTagHeaderValue.TryParse(cache.ETag, out var etag)) req.Headers.IfNoneMatch.Add(etag);
+            var response = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token);
+            if (response.StatusCode is not (HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)) return response;
+            var location = response.Headers.Location;
+            httpStatus=((int)response.StatusCode)+" "+response.StatusCode;
+            response.Dispose();
+            if (hop >= Policy.MaxFeedRedirects) throw new HttpRequestException("Too many release feed redirects.");
+            if (location == null) throw new HttpRequestException("Unexpected release feed redirect.");
+            var next = location.IsAbsoluteUri ? location : new Uri(url, location);
+            if (!Policy.SafeFeedRedirect(next)) throw new HttpRequestException("Unexpected release feed redirect.");
+            url = next;
+        }
+    }
     internal async Task Download(IProgress<int> progress)
     {
         var release = Offered ?? throw new InvalidOperationException("Check for updates first.");
@@ -177,7 +213,7 @@ internal sealed class Updater : IDisposable
                 using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
                 if ((int)response.StatusCode is >= 300 and < 400)
                 {
-                    if (response.Headers.Location is not { IsAbsoluteUri:true } redir || !Policy.SafeRedirect(redir)) throw new InvalidDataException("Unexpected download redirect.");
+                    if (response.Headers.Location is not { IsAbsoluteUri:true } redir || !Policy.SafeRedirect(redir, release.Tag)) throw new InvalidDataException("Unexpected download redirect.");
                     url = redir; continue;
                 }
                 response.EnsureSuccessStatusCode();

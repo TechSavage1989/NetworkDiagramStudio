@@ -6,7 +6,9 @@ from pathlib import Path
 import re
 import subprocess
 
-REPO='TechSavage1989/NetworkDiagramStudio'
+# The repository may run under its original owner or, after its move, the TechSavageWorks organization.
+REPOS=('TechSavage1989/NetworkDiagramStudio','TechSavageWorks/NetworkDiagramStudio')
+REPO=os.getenv('GITHUB_REPOSITORY') if os.getenv('GITHUB_REPOSITORY') in REPOS else REPOS[0]
 NAMES=('NetworkDiagramStudio.exe','NetworkDiagramStudio-web.zip','SHA256SUMS.txt')
 
 def gh(*args,raw=False):
@@ -33,7 +35,7 @@ def clean_merged_branch(pulls, sha):
         print('Removed merged branch',branch)
 
 def main():
-    if os.getenv('GITHUB_REPOSITORY')!=REPO or os.getenv('GITHUB_REF')!='refs/heads/main':raise ValueError('Unexpected release destination or branch.')
+    if os.getenv('GITHUB_REPOSITORY') not in REPOS or os.getenv('GITHUB_REF')!='refs/heads/main':raise ValueError('Unexpected release destination or branch.')
     intent=json.loads(Path('docs/releases/intent.json').read_text());tag=intent['tag'];sha=os.environ['GITHUB_SHA'];version=intent['version']
     if not re.fullmatch(r'\d+\.\d+\.\d+-preview\.\d+',version) or tag!='v'+version or intent['prerelease'] is not True: raise ValueError('Invalid preview intent.')
     if intent['notes']!='docs/releases/'+version+'.md': raise ValueError('Unexpected release-notes path.')

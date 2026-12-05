@@ -1,3 +1,12 @@
+# Preview.73: repository move bridge (TechSavage1989 to TechSavageWorks)
+
+Baseline: published preview.72. The owner will transfer this repository to the TechSavageWorks organization. Installed copies must keep updating before and after the move, so this release accepts both owners; the feed and asset constants stay on TechSavage1989 and GitHub redirects them after the move.
+
+- UpdatePolicy.cs: `Policy.Owners` lists TechSavage1989 and TechSavageWorks. A release's browser_download_url must equal the exact asset URL under one of them (`AssetUris`, case-sensitive as before). The feed request follows at most two redirects itself (`SendFeed`, `MaxFeedRedirects`); each target must pass `SafeFeedRedirect`: https, default port, no user info, host api.github.com, path /repos/{TechSavage1989|TechSavageWorks}/NetworkDiagramStudio/releases or /repositories/<digits>/releases, and the original query or none. A download redirect may be one of GitHub's asset hosts (unchanged) or the exact same asset under the other accepted owner (`SafeRedirect(url, tag)`). Hashes, sizes, PE checks, ProductName/CompanyName and the installer's CompanyName check are unchanged; CompanyName stays TechSavage1989 (app identity).
+- scripts/publish-preview.py accepts GITHUB_REPOSITORY under either owner and uses it for its API calls. Workflows already use github.repository.
+- tests/desktop/Program.cs: both owners pass, other owners (including a case variant) are refused, the /repositories/<id> feed redirect passes, a redirect loop stops after two, and a download moves from the original owner to TechSavageWorks to GitHub's asset host.
+- After the move: the Azure Artifact Signing federated credential subject is ID-based (repo:TechSavage1989@44094233/NetworkDiagramStudio@1447863764:ref:refs/heads/main, docs/CODE_SIGNING.md) and must be updated for the new owner before main builds can sign. A later release can switch the feed constants to TechSavageWorks.
+
 # Preview.72: site map connection layers, connection popover, count badges
 
 Baseline: published preview.71. The owner asked for the site map to work more like Auvik's network map (screenshot: zoom/search, a legend of wired, wireless, VPN and inferred connections, badges on grouped devices, a popover listing the connections of a hovered line, a details panel).
