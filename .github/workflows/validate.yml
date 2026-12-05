@@ -15,9 +15,10 @@ jobs:
     with:
       jobs: browser-validation portable
       hosted-label: windows-2022
-      # Signed builds of main (releases) stay on GitHub's runners, where Azure
-      # Artifact Signing and the .NET SDK are known to work.
-      hosted-only: ${{ github.event_name != 'pull_request' && 'portable' || '' }}
+      # The portable build always runs on GitHub's runners: releases sign there
+      # with Azure Artifact Signing, and its real-window WebView test kept
+      # losing the busy SERVER2025 runner. The browser checks still use it.
+      hosted-only: portable
       use-server: ${{ vars.USE_SERVER2025 }}
     secrets: inherit
   browser-validation:
