@@ -17,6 +17,10 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/validate.yml
+    # Releases are gated on the quick core set plus what changed since the
+    # previous release; the full suite runs nightly (nightly.yml).
+    with:
+      mode: core
   publish:
     needs: validate
     runs-on: ubuntu-latest

@@ -1,0 +1,42 @@
+name: Nightly full validation
+# Every Node test, every hosted browser suite, the native report paper checks and
+# the native window/update/rollback lifecycle, on main. Releases and pull requests
+# run only the quick core set plus what changed (scripts/select-checks.mjs).
+on:
+  schedule:
+    - cron: '17 7 * * *' # about 2-3 AM US Eastern
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nightly-full
+  cancel-in-progress: false
+jobs:
+  changed:
+    # Skip a scheduled night when main has not moved since the last passing full run.
+    name: Check for new commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != schedule ]; then echo run=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=main&status=success&head_sha=$GITHUB_SHA&per_page=1" --jq '.total_count' || echo 0)
+          if [ "$passed" = 0 ]; then echo run=true >> "$GITHUB_OUTPUT"; else echo "main $GITHUB_SHA already passed a full run." | tee -a "$GITHUB_STEP_SUMMARY"; echo run=false >> "$GITHUB_OUTPUT"; fi
+  full:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    # The called workflow declares id-token for release signing; full runs never sign.
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/validate.yml
+    with:
+      mode: full

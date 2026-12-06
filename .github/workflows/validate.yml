@@ -2,13 +2,52 @@ name: Validate portable builds
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'core = quick core checks plus what changed since the last release; full = every check'
+        type: choice
+        options: [core, full]
+        default: core
   workflow_call:
+    inputs:
+      mode:
+        description: 'core (default) or full'
+        type: string
+        default: core
 permissions:
   contents: read
 concurrency:
   group: validate-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
+  select:
+    # Pull requests and releases run a quick core set plus the checks for what
+    # changed (since the PR base, or since the previous release). The nightly
+    # workflow runs everything. See scripts/select-checks.mjs.
+    name: Choose checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      node_tests: ${{ steps.pick.outputs.node_tests }}
+      browser_checks: ${{ steps.pick.outputs.browser_checks }}
+      native: ${{ steps.pick.outputs.native }}
+      report_native: ${{ steps.pick.outputs.report_native }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - id: pick
+        env:
+          MODE: ${{ inputs.mode }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          args=()
+          if [ "$MODE" = full ]; then args+=(--full); elif [ -n "$BASE" ]; then args+=(--base "$BASE"); fi
+          node scripts/select-checks.mjs "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
   route:
     # Shared routing: idle SERVER2025 runners first, GitHub-hosted otherwise.
     uses: TechSavageWorks/.github/.github/workflows/pick-runners.yml@main
@@ -22,7 +61,7 @@ jobs:
       use-server: ${{ vars.USE_SERVER2025 }}
     secrets: inherit
   browser-validation:
-    needs: route
+    needs: [route, select]
     name: Editor browser validation
     runs-on: ${{ fromJSON(needs.route.outputs.runners)['browser-validation'] }}
     timeout-minutes: 25
@@ -68,35 +107,14 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Verify editor controls, previews, cable targeting and exports
         shell: pwsh
+        env:
+          BROWSER_CHECKS: ${{ needs.select.outputs.browser_checks }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $false
-          $checks = @(
-            @{ name = 'color-picker'; script = 'tests/browser-color-picker.mjs' },
-            @{ name = 'form-controls'; script = 'tests/browser-form-controls.mjs' },
-            @{ name = 'transparent-hops'; script = 'tests/browser-transparent-hops.mjs' },
-            @{ name = 'cable-proximity'; script = 'tests/browser-cable-proximity.mjs' },
-            @{ name = 'editor-properties'; script = 'tests/browser-editor-properties.mjs' },
-            @{ name = 'documentation'; script = 'tests/browser-documentation.mjs' },
-            @{ name = 'page-navigation'; script = 'tests/browser-page-navigation.mjs' },
-            @{ name = 'actual-size'; script = 'tests/browser-actual-size.mjs' },
-            @{ name = 'user-guide'; script = 'tests/browser-user-guide.mjs' },
-            @{ name = 'settings-preview'; script = 'tests/browser-settings-preview.mjs' },
-            @{ name = 'connection-labels'; script = 'tests/browser-connection-labels.mjs' },
-            @{ name = 'adaptive-port-map'; script = 'tests/browser-adaptive-port-map.mjs' },
-            @{ name = 'standard-port-map'; script = 'tests/browser-standard-port-map.mjs' },
-            @{ name = 'page-layout-defaults'; script = 'tests/browser-page-layout-defaults.mjs' },
-            @{ name = 'direct-transforms'; script = 'tests/browser-direct-transforms.mjs' },
-            @{ name = 'device-rotation'; script = 'tests/browser-device-rotation.mjs' },
-            @{ name = 'panel-content'; script = 'tests/browser-panel-content.mjs' },
-            @{ name = 'interactive-html'; script = 'tests/browser-interactive-html.mjs' },
-            @{ name = 'device-stacks'; script = 'tests/browser-device-stacks.mjs' },
-            @{ name = 'port-sizing-controls'; script = 'tests/browser-port-sizing-controls.mjs' },
-            @{ name = 'wireless-paper'; script = 'tests/browser-wireless-paper.mjs' },
-            @{ name = 'port-map-details'; script = 'tests/browser-port-map-details.mjs' },
-            @{ name = 'paper-controls'; script = 'tests/browser-paper-controls.mjs' },
-            @{ name = 'site-map'; script = 'tests/browser-site-map.mjs' }
-          )
+          # The list comes from scripts/select-checks.mjs (FULL_BROWSER for nightly runs).
+          $checks = @($env:BROWSER_CHECKS -split '\s+' | Where-Object { $_ } | ForEach-Object { @{ name = $_; script = "tests/browser-$_.mjs" } })
+          if (!$checks.Count) { throw 'No browser checks were selected.' }
           $results = @()
           foreach ($check in $checks) {
             $env:NDS_QA_OUTPUT = Join-Path $env:NDS_BROWSER_QA_ROOT $check.name
@@ -118,7 +136,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   portable:
-    needs: route
+    needs: [route, select]
     name: Windows and browser validation
     runs-on: ${{ fromJSON(needs.route.outputs.runners).portable }}
     timeout-minutes: 40
@@ -130,7 +148,8 @@ jobs:
       # repository variables are set (docs/CODE_SIGNING.md). GitHub signs in to Azure
       # with OIDC, so no password or client secret is stored anywhere. Pull requests
       # build unsigned.
-      SIGN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
+      # Full (nightly) runs never sign; only release and main builds do.
+      SIGN: ${{ github.event_name != 'pull_request' && inputs.mode != 'full' && github.ref == 'refs/heads/main' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
@@ -148,11 +167,16 @@ jobs:
           python-version: '3.12'
       - name: Check repository and browser engine
         shell: pwsh
+        env:
+          NODE_TESTS: ${{ needs.select.outputs.node_tests }}
         run: |
           $ErrorActionPreference = 'Stop'
           node scripts/check-repo.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node --test
+          $tests = @($env:NODE_TESTS -split '\s+' | Where-Object { $_ })
+          if (!$tests.Count) { throw 'No Node tests were selected.' }
+          Write-Host "Running $($tests.Count) Node test files."
+          node --test @tests
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Publish and verify Windows executable
         shell: pwsh
@@ -190,11 +214,14 @@ jobs:
         shell: pwsh
         run: Write-Output '::warning title=Unsigned build::The ARTIFACT_SIGNING_PROFILE repository variable is not set, so this executable is not signed. See docs/CODE_SIGNING.md.'
       - name: Verify native switchport report paper media boxes
+        if: needs.select.outputs.report_native == 'true'
         shell: pwsh
         run: dotnet run --project tests/report-paper-native/ReportPaperChecks.csproj --configuration Release
       - name: Package portable web and Windows assets
         run: python scripts/package-release.py
       - name: Exercise native window, timers, update and rollback
+        # Runs when the desktop host, updater or packaging changed, and nightly.
+        if: needs.select.outputs.native == 'true'
         shell: pwsh
         run: ./tests/desktop/native-check.ps1 -Binary dist/windows/NetworkDiagramStudio.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

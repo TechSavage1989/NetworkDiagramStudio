@@ -1,3 +1,11 @@
+# Quick release checks, nightly full suite (2026-12-06)
+
+The owner asked for quicker releases with fewer tests overall, from now on. Releases and pull requests now run a quick core set plus the checks for what changed; the full suite runs nightly. See AGENTS.md, Release checks.
+
+- scripts/select-checks.mjs picks Node tests, hosted browser suites and the two native checks; tests/select-checks.test.mjs covers it.
+- validate.yml has a `mode` input (core default, full) and a Choose checks job; release.yml calls it with core; new nightly.yml calls it with full at 07:17 UTC and skips unchanged nights. Full runs never sign.
+- Measured on the preview.73 source: the core selection is 25 Node files (122 tests) in about 7 s locally, against about 12 CPU-minutes for all 146 files (all passing). The core browser suites take about 6-9 s each locally. The native lifecycle check (its real five-minute timer included) is skipped for web-only releases.
+
 # Preview.73: repository move bridge (TechSavage1989 to TechSavageWorks)
 
 Baseline: published preview.72. The owner will transfer this repository to the TechSavageWorks organization. Installed copies must keep updating before and after the move, so this release accepts both owners; the feed and asset constants stay on TechSavage1989 and GitHub redirects them after the move.
