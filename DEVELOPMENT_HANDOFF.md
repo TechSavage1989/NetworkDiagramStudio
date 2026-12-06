@@ -1,3 +1,7 @@
+# README showcase layout (2026-12-06, docs only, no release)
+
+README.md moved to the shared showcase layout of docs/REPOSITORY_STANDARDS.md and is now a short front page; the full feature reference, walkthroughs and extra screenshots moved verbatim to docs/USER_GUIDE.md. Logo: docs/images/logo.png, the 256 px frame of desktop/Assets/app.ico. CLAUDE.md now also imports docs/REPOSITORY_STANDARDS.md, and the standard file was updated to the shared version.
+
 # Quick release checks, nightly full suite (2026-12-06)
 
 The owner asked for quicker releases with fewer tests overall, from now on. Releases and pull requests now run a quick core set plus the checks for what changed; the full suite runs nightly. See AGENTS.md, Release checks.
